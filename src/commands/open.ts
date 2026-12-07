@@ -27,7 +27,7 @@ import { fetchWithCache, TTL } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { type ResolvedSpace } from '../config.ts'
 import { CapacitiesError, ExitCode, handleApiError } from '../errors.ts'
-import { resolveObjectId } from '../list-format.ts'
+import { assertSafeId, resolveObjectId } from '../list-format.ts'
 import { printLine, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
 
@@ -40,7 +40,7 @@ async function fetchSpaceId(space: ResolvedSpace): Promise<string> {
     TTL.STRUCTURES,
     () => createClient(space).space.get() as Promise<{ id: string; title: string }>
   )
-  return resp.id
+  return assertSafeId(resp.id)
 }
 
 function isHeadless(): boolean {

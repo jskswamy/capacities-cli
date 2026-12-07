@@ -22,16 +22,13 @@
 
 // src/list-format.ts
 import { CapacitiesError, ExitCode } from './errors.ts'
-import { readStdin } from './output.ts'
+import { readStdin, sanitizeText } from './output.ts'
+
+export { sanitizeText }
 
 export type ListRow = { id: string; structureId: string; title: string }
 
 const SAFE_ID_RE = /^[A-Za-z0-9_-]+$/
-
-export function sanitizeText(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
-}
 
 export function assertSafeId(id: string): string {
   if (!SAFE_ID_RE.test(id)) {
@@ -41,7 +38,7 @@ export function assertSafeId(id: string): string {
 }
 
 export function formatListLine(row: ListRow): string {
-  return `${row.id}\t${sanitizeText(row.title)}`
+  return `${sanitizeText(row.id)}\t${sanitizeText(row.title)}`
 }
 
 export function filterByTitle(rows: ListRow[], query: string): ListRow[] {

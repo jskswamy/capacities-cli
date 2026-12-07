@@ -73,4 +73,26 @@ describe('cache', () => {
     expect(h1).toBe(h2)
     expect(h1).toHaveLength(16)
   })
+
+  it('rejects path-traversal cache keys and invalid space names', async () => {
+    const { cacheGet, cacheSet, cacheBust, cacheDeleteSpace, TTL } = await import('../../src/cache.ts')
+    for (const badKey of ['../escape.json', 'list/../structures.json', '/etc/passwd', '.']) {
+      expect(() => cacheGet('personal', badKey, TTL.OBJECT)).toThrow('invalid cache key')
+      expect(() => cacheSet('personal', badKey, {})).toThrow('invalid cache key')
+      expect(() => cacheBust('personal', badKey)).toThrow('invalid cache key')
+    }
+    for (const badSpace of ['..', '../..', 'a/b', '.']) {
+      expect(() => cacheGet(badSpace, 'object/a.json', TTL.OBJECT)).toThrow('invalid space name')
+      expect(() => cacheDeleteSpace(badSpace)).toThrow('invalid space name')
+    }
+  })
+
+  it('cacheBustObject removes both object and object-raw entries', async () => {
+    const { cacheGet, cacheSet, cacheBustObject, TTL } = await import('../../src/cache.ts')
+    cacheSet('personal', 'object/obj-1.json', { markdown: 'hi' })
+    cacheSet('personal', 'object-raw/obj-1.json', { id: 'obj-1' })
+    cacheBustObject('personal', 'obj-1')
+    expect(cacheGet('personal', 'object/obj-1.json', TTL.OBJECT)).toBeNull()
+    expect(cacheGet('personal', 'object-raw/obj-1.json', TTL.OBJECT)).toBeNull()
+  })
 })

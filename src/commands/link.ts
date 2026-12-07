@@ -25,6 +25,7 @@ import { Command } from 'commander'
 import { cacheBustObject } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { handleApiError, formatError, CapacitiesError, ExitCode } from '../errors.ts'
+import { assertSafeId } from '../list-format.ts'
 import { logger } from '../logger.ts'
 import { fetchAndPersist } from '../objects.ts'
 import { printLine, type CommandOptions } from '../output.ts'
@@ -38,6 +39,7 @@ export async function runLink(
   targetIds: string[],
   opts: CommandOptions
 ): Promise<void> {
+  assertSafeId(objectId)
   const space = await resolveSpace(opts.space)
   const client = createClient(space)
   const structures = await fetchStructures(space)
@@ -56,7 +58,6 @@ export async function runLink(
   } as any)
 
   cacheBustObject(space.name, objectId)
-  logger.debug(`cache busted object/${objectId}.json and object-raw/${objectId}.json after link`)
 
   if (space.objectsDir) {
     try {

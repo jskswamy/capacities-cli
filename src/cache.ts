@@ -27,6 +27,7 @@ import * as path from 'path'
 import { getCacheDir } from './config.ts'
 import { CapacitiesError, ExitCode } from './errors.ts'
 import { logger } from './logger.ts'
+import { sanitizeText } from './output.ts'
 
 export const TTL = {
   SEARCH: 10 * 60 * 1000,
@@ -36,11 +37,28 @@ export const TTL = {
 
 type CacheEntry<T> = { fetchedAt: string; data: T }
 
+const SAFE_SPACE_RE = /^[A-Za-z0-9._-]+$/
+
+function safeSpaceDir(spaceName: string): string {
+  if (!SAFE_SPACE_RE.test(spaceName) || spaceName === '.' || spaceName === '..') {
+    throw new CapacitiesError(ExitCode.CONFIG, `invalid space name "${sanitizeText(spaceName)}"`)
+  }
+  return path.resolve(getCacheDir(spaceName)) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+}
+
 function cacheFile(spaceName: string, key: string): string {
-  const base = path.resolve(getCacheDir(spaceName)) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  if (
+    !key ||
+    key.startsWith('/') ||
+    key.includes('\\') ||
+    key.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')
+  ) {
+    throw new CapacitiesError(ExitCode.CONFIG, `invalid cache key "${sanitizeText(key)}"`)
+  }
+  const base = safeSpaceDir(spaceName)
   const resolved = path.resolve(base, key) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   if (!resolved.startsWith(base + path.sep)) {
-    throw new CapacitiesError(ExitCode.CONFIG, `invalid cache key "${key}"`)
+    throw new CapacitiesError(ExitCode.CONFIG, `invalid cache key "${sanitizeText(key)}"`)
   }
   return resolved
 }
@@ -64,6 +82,7 @@ export function cacheSet<T>(spaceName: string, key: string, data: T): void {
   const file = cacheFile(spaceName, key)
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   fs.writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), data }), { mode: 0o600 })
+  fs.chmodSync(file, 0o600)
 }
 
 export function cacheBust(spaceName: string, key: string): void {
@@ -78,7 +97,7 @@ export function cacheBustObject(spaceName: string, objectId: string): void {
 }
 
 export function cacheDeleteSpace(spaceName: string): void {
-  const dir = getCacheDir(spaceName)
+  const dir = safeSpaceDir(spaceName)
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true })
 }
 

@@ -25,7 +25,7 @@ import { Command } from 'commander'
 import { fetchWithCache, TTL } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { CapacitiesError, ExitCode, ExitError, handleApiError } from '../errors.ts'
-import { formatListLine, type ListRow } from '../list-format.ts'
+import { assertSafeId, formatListLine, sanitizeText, type ListRow } from '../list-format.ts'
 import { printJson, type CommandOptions } from '../output.ts'
 import { pickRow } from '../picker.ts'
 import { resolveSpace } from './_space.ts'
@@ -150,7 +150,7 @@ async function writeList(rows: ListRow[], opts: ListOpts): Promise<void> {
   }
   const row = await pickRow(rows)
   if (row === null) throw new ExitError(1)
-  process.stdout.write(row.id + '\n')
+  process.stdout.write(sanitizeText(row.id) + '\n')
 }
 
 export async function fetchListRows(space: ResolvedSpace, kind: ListKind, id: string): Promise<ListRow[]> {
@@ -162,7 +162,7 @@ export async function fetchListRows(space: ResolvedSpace, kind: ListKind, id: st
 export async function runList(opts: ListOpts): Promise<void> {
   const { kind, rawId } = requireSelector(opts)
   const space = await resolveSpace(opts.space)
-  const id = kind === 'type' ? await resolveTypeId(space, rawId) : rawId
+  const id = kind === 'type' ? await resolveTypeId(space, rawId) : assertSafeId(rawId)
   const rows = await fetchListRows(space, kind, id)
   if (rows.length === 0) throw new CapacitiesError(ExitCode.NOT_FOUND, '(no results)')
   await writeList(rows, opts)

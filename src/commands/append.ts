@@ -26,6 +26,7 @@ import { Command } from 'commander'
 import { cacheBustObject } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { handleApiError, CapacitiesError, ExitCode } from '../errors.ts'
+import { assertSafeId } from '../list-format.ts'
 import { printLine, readStdin, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
 
@@ -34,6 +35,7 @@ export async function runAppend(
   contentArg: string | undefined,
   opts: CommandOptions & { markdown?: string; position?: 'end' | 'start' }
 ): Promise<void> {
+  assertSafeId(objectId)
   const space = await resolveSpace(opts.space)
   const client = createClient(space)
 

@@ -41,7 +41,10 @@ async function resolveBearerToken(
   space: ResolvedSpace,
   forceRefresh = false
 ): Promise<string> {
-  if (space.authType === 'api_token') return space.apiToken!
+  if (space.authType === 'api_token') {
+    if (!space.apiToken) throw new CapacitiesError(ExitCode.CONFIG, `Missing API token for space "${space.name}"`)
+    return space.apiToken
+  }
   const mgr = (client as unknown as { oauthManager?: InternalOAuthManager }).oauthManager
   if (mgr) {
     if (forceRefresh || mgr.isNearExpiry()) await mgr.refresh()
@@ -53,7 +56,9 @@ async function resolveBearerToken(
       await client.space.get()
     }
   }
-  return client.oauthTokens?.accessToken ?? space.accessToken!
+  const token = client.oauthTokens?.accessToken ?? space.accessToken
+  if (!token) throw new CapacitiesError(ExitCode.CONFIG, `Missing OAuth access token for space "${space.name}"`)
+  return token
 }
 
 // shortcut: @capacities/api@1.2.0 does not wrap GET /objects/backlinks yet; drop this

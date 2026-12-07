@@ -24,9 +24,15 @@
 export type OutputOptions = { json?: boolean; quiet?: boolean }
 export type CommandOptions = OutputOptions & { space?: string }
 
-function sanitizeCell(text: string): string {
+export function sanitizeText(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+}
+
+export function sanitizeMultilineText(text: string): string {
+  // Preserve \t and \n while stripping ANSI/OSC escapes and other C0/DEL/C1 controls
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
 }
 
 export function printLine(msg: string, opts: OutputOptions): void {
@@ -46,7 +52,7 @@ export function printTable(rows: Record<string, string>[], opts: OutputOptions):
     return
   }
   const keys = Object.keys(rows[0])
-  const safeRows = rows.map((r) => Object.fromEntries(keys.map((k) => [k, sanitizeCell(String(r[k] ?? ''))])))
+  const safeRows = rows.map((r) => Object.fromEntries(keys.map((k) => [k, sanitizeText(String(r[k] ?? ''))])))
   const widths = keys.map((k) => Math.max(k.length, ...safeRows.map((r) => r[k].length)))
   const fmt = (vals: string[]) => vals.map((v, i) => v.padEnd(widths[i])).join('  ')
   const lines = [

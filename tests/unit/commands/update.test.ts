@@ -156,15 +156,24 @@ describe('update command', () => {
     expect(mockMarkdownUpdate).not.toHaveBeenCalled()
   })
 
-  it('propagates the partial-failure error from replaceBody without masking it', async () => {
+  it('propagates the partial-failure error from replaceBody and busts object caches', async () => {
+    const { CapacitiesError, ExitCode } = await import('../../../src/errors.ts')
+    const { cacheSet, cacheGet, TTL } = await import('../../../src/cache.ts')
+    cacheSet('personal', 'object/obj-5.json', { markdown: 'stale' })
+    cacheSet('personal', 'object-raw/obj-5.json', { id: 'obj-5' })
     mockReplaceBody.mockRejectedValue(
-      new Error('New content appended, but 1 old block(s) could not be removed — remaining block ids: block-1')
+      new CapacitiesError(
+        ExitCode.API,
+        'New content appended, but 1 old block(s) could not be removed — remaining block ids: block-1'
+      )
     )
     mockMarkdownGet.mockResolvedValue('---\ntype: Blip\ntitle: Grafana\n---\n')
     const mdPath = path.join(tmpDir, 'body.md')
     fs.writeFileSync(mdPath, '# New body\n')
     const { runUpdate } = await import('../../../src/commands/update.ts')
     await expect(runUpdate('obj-5', undefined, undefined, { body: mdPath })).rejects.toThrow('block-1')
+    expect(cacheGet('personal', 'object/obj-5.json', TTL.OBJECT)).toBeNull()
+    expect(cacheGet('personal', 'object-raw/obj-5.json', TTL.OBJECT)).toBeNull()
   })
 
   it('throws CONFIG error when neither --props nor propertyKey provided', async () => {

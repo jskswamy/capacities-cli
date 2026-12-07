@@ -27,6 +27,7 @@ import { cacheBustObject, cacheGet, TTL } from '../cache.ts'
 import { createClient, replaceBody } from '../client.ts'
 import { handleApiError, formatError, CapacitiesError, ExitCode } from '../errors.ts'
 import { parseFrontmatterLine } from '../frontmatter.ts'
+import { assertSafeId } from '../list-format.ts'
 import { logger } from '../logger.ts'
 import { fetchAndPersist } from '../objects.ts'
 import { printLine, readStdin, type CommandOptions } from '../output.ts'
@@ -94,6 +95,7 @@ export async function runUpdate(
   value: string | undefined,
   opts: CommandOptions & { props?: string; body?: string }
 ): Promise<void> {
+  assertSafeId(objectId)
   const space = await resolveSpace(opts.space)
   const client = createClient(space)
 

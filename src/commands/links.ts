@@ -160,7 +160,7 @@ export async function runLinks(objectId: string | undefined, opts: LinksOptions)
     ...(incoming ?? []).map((r) => ({
       direction: 'incoming',
       id: r.id,
-      'title / label': sanitizeText(r.title),
+      'title / label': r.title,
       source: 'backlink',
     })),
     ...(outgoing ?? []).map((r) => ({

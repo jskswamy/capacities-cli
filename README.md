@@ -71,7 +71,7 @@ capacities search <query> [--type <type>]         # search objects (cached 10 mi
 capacities list --type <type>                     # list objects of a type (cached 10 min)
 capacities list --tag <id>                        # list objects with a tag (cached 10 min)
 capacities list --collection <id>                 # list objects in a collection (cached 10 min)
-capacities get <objectId>                         # get object as markdown (cached 1h)
+capacities get [objectId]                         # get object as markdown (cached 1h)
 capacities links [objectId] [--incoming|--outgoing]  # list incoming backlinks (cached 10 min) and outgoing links (cached 1h)
 capacities link <objectId> <propertyKey> <targetId...>  # set entity field (one call, N targets)
 capacities create --type <type> --title <title> [--desc <desc>] [--tags <tags>] \
@@ -86,8 +86,8 @@ capacities types                              # table: name | structureId
 capacities types <name>                       # field table for named type
 capacities types --name <name>               # bare structureId (shell-friendly)
 capacities tags                              # list all tags in the active space (cached 10 min)
-capacities open <objectId>                   # open in web app (prints URL if headless/CI)
-capacities open <objectId> --print           # always print URL, never open browser
+capacities open [objectId]                   # open in web app (prints URL if headless/CI)
+capacities open [objectId] --print           # always print URL, never open browser
 capacities clear-cache                       # delete the local cache for the active (or -s) space
 
 # Save
@@ -98,8 +98,9 @@ capacities save file <path> [--title <t>] [--collections <uuid,...>]        # up
 `list` requires exactly one of `--type`, `--tag`, or `--collection` and walks all
 pages. At a terminal it opens a built-in title picker; Enter prints only the
 chosen ID, Escape cancels. In a pipe it prints `id<TAB>title` lines; `--json`
-prints `{ "results": [...] }` without a picker. Full lists are cached per space
-and selector for 10 minutes (writes do not invalidate them).
+prints `{ "results": [...] }` without a picker. If zero objects match, `list`
+exits with code `4` (`Not found`) and writes no stdout output. Full lists are
+cached per space and selector for 10 minutes (writes do not invalidate them).
 
 ```bash
 cap get "$(cap list --type Page)"          # built-in picker

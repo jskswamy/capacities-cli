@@ -26,7 +26,7 @@ import { fetchWithCache, TTL } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { handleApiError } from '../errors.ts'
 import { resolveObjectId } from '../list-format.ts'
-import { printLine, printJson, type CommandOptions } from '../output.ts'
+import { printLine, printJson, sanitizeMultilineText, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
 
 export async function runGet(objectId: string | undefined, opts: CommandOptions): Promise<void> {
@@ -43,7 +43,7 @@ export async function runGet(objectId: string | undefined, opts: CommandOptions)
     printJson({ objectId: id, markdown }, opts)
     return
   }
-  printLine(markdown, opts)
+  printLine(process.stdout.isTTY ? sanitizeMultilineText(markdown) : markdown, opts)
 }
 
 export function registerGet(program: Command): void {
