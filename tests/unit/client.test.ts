@@ -21,8 +21,9 @@
  */
 
 // tests/unit/client.test.ts
-import { describe, it, expect, vi } from 'vitest'
-import { replaceBody } from '../../src/client.ts'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { fetchBacklinks, replaceBody } from '../../src/client.ts'
+import type { ResolvedSpace } from '../../src/config.ts'
 
 function fakeClient(
   oldBlockIds: string[],
@@ -102,5 +103,131 @@ describe('replaceBody', () => {
     await replaceBody(client, 'obj-1', '# New body')
     expect(client.blocks.block.delete).toHaveBeenCalledWith({ objectId: 'obj-1', blockId: 'b1' })
     expect(client.blocks.block.delete).toHaveBeenCalledWith({ objectId: 'obj-1', blockId: 'b2' })
+  })
+})
+
+describe('fetchBacklinks', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const apiTokenSpace: ResolvedSpace = {
+    name: 'personal',
+    authType: 'api_token',
+    apiToken: 'cap-api-secret',
+  }
+
+  it('sends GET /objects/backlinks with id, pageSize, cursor and Bearer token', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ results: [], nextCursor: null, hasMore: false }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    const client = { objects: {}, space: { get: vi.fn() } } as any
+
+    const page = await fetchBacklinks(client, apiTokenSpace, {
+      objectId: 'obj-1',
+      cursor: 'cur-1',
+      pageSize: 50,
+    })
+
+    expect(page).toEqual({ results: [], nextCursor: null, hasMore: false })
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://api.capacities.io/objects/backlinks?id=obj-1&pageSize=50&cursor=cur-1',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({ Authorization: 'Bearer cap-api-secret' }),
+      })
+    )
+  })
+
+  it('refreshes OAuth token via client.space.get when within 60s of expiry', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ results: [], nextCursor: null, hasMore: false }), { status: 200 })
+      )
+    const oauthSpace: ResolvedSpace = {
+      name: 'work',
+      authType: 'oauth',
+      accessToken: 'stale-token',
+      refreshToken: 'refresh-1',
+      expiresAt: new Date(Date.now() + 10_000).toISOString(),
+    }
+    const client = {
+      objects: {},
+      oauthTokens: { accessToken: 'stale-token', expiresAt: oauthSpace.expiresAt },
+      space: {
+        get: vi.fn().mockImplementation(async () => {
+          client.oauthTokens = {
+            accessToken: 'fresh-token',
+            expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+          }
+        }),
+      },
+    } as any
+
+    await fetchBacklinks(client, oauthSpace, { objectId: 'obj-1' })
+
+    expect(client.space.get).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer fresh-token' }),
+      })
+    )
+  })
+
+  it('retries once on 401 for OAuth spaces after refreshing token', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 401, statusText: 'Unauthorized' }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [{ id: 'a', structureId: 'RootPage', title: 'A' }],
+            nextCursor: null,
+            hasMore: false,
+          }),
+          {
+            status: 200,
+          }
+        )
+      )
+    const oauthSpace: ResolvedSpace = {
+      name: 'work',
+      authType: 'oauth',
+      accessToken: 'expired-token',
+      refreshToken: 'refresh-1',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    }
+    const client = {
+      objects: {},
+      oauthTokens: { accessToken: 'expired-token', expiresAt: oauthSpace.expiresAt },
+      space: {
+        get: vi.fn().mockImplementation(async () => {
+          client.oauthTokens = { accessToken: 'retried-token', expiresAt: oauthSpace.expiresAt }
+        }),
+      },
+    } as any
+
+    const page = await fetchBacklinks(client, oauthSpace, { objectId: 'obj-1' })
+
+    expect(page.results).toHaveLength(1)
+    expect(client.space.get).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('attaches numeric status and Retry-After on HTTP errors for handleApiError', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, { status: 429, statusText: 'Too Many Requests', headers: { 'retry-after': '42' } })
+    )
+    const client = { objects: {}, space: { get: vi.fn() } } as any
+
+    await expect(fetchBacklinks(client, apiTokenSpace, { objectId: 'obj-1' })).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringContaining('Retry-After: 42'),
+    })
   })
 })

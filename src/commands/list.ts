@@ -81,12 +81,12 @@ async function fetchPage(client: ListClient, kind: ListKind, id: string, cursor?
   return client.objects.structure(withCursor({ structureId: id }, cursor))
 }
 
-export async function walkList(client: ListClient, kind: ListKind, id: string): Promise<ListRow[]> {
+export async function walkPages(fetchNext: (cursor?: string) => Promise<ListPage>): Promise<ListRow[]> {
   const rows: ListRow[] = []
   const cursors = new Set<string>()
   let cursor: string | undefined
   for (;;) {
-    const page = await fetchPage(client, kind, id, cursor)
+    const page = await fetchNext(cursor)
     rows.push(...page.results)
     if (!page.hasMore) return rows
     if (!page.nextCursor || cursors.has(page.nextCursor)) {
@@ -98,6 +98,10 @@ export async function walkList(client: ListClient, kind: ListKind, id: string): 
     cursors.add(page.nextCursor)
     cursor = page.nextCursor
   }
+}
+
+export async function walkList(client: ListClient, kind: ListKind, id: string): Promise<ListRow[]> {
+  return walkPages((cursor) => fetchPage(client, kind, id, cursor))
 }
 
 function requireSelector(opts: ListOpts): { kind: ListKind; rawId: string } {

@@ -2689,6 +2689,34 @@
           }
         }
       }
+    },
+    "/objects/backlinks": {
+      "get": {
+        "summary": "List objects linking to an object",
+        "operationId": "listObjectsByBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ListCursor"
+          },
+          {
+            "$ref": "#/components/parameters/ListPageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ListObjectsPage"
+          }
+        }
+      }
     }
   },
   "components": {
