@@ -31,6 +31,7 @@ import { registerCreate } from './commands/create.ts'
 import { registerDailyNote } from './commands/daily-note.ts'
 import { registerGet } from './commands/get.ts'
 import { registerLink } from './commands/link.ts'
+import { registerLinks } from './commands/links.ts'
 import { registerList } from './commands/list.ts'
 import { registerOpen } from './commands/open.ts'
 import { registerSave } from './commands/save.ts'
@@ -63,6 +64,7 @@ export function createCLI(): Command {
   registerList(program)
   registerGet(program)
   registerLink(program)
+  registerLinks(program)
   registerCreate(program)
   registerUpdate(program)
   registerAppend(program)

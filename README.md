@@ -72,6 +72,7 @@ capacities list --type <type>                     # list objects of a type (cach
 capacities list --tag <id>                        # list objects with a tag (cached 10 min)
 capacities list --collection <id>                 # list objects in a collection (cached 10 min)
 capacities get <objectId>                         # get object as markdown (cached 1h)
+capacities links [objectId] [--incoming|--outgoing]  # list incoming backlinks and outgoing links
 capacities link <objectId> <propertyKey> <targetId...>  # set entity field (one call, N targets)
 capacities create --type <type> --title <title> [--desc <desc>] [--tags <tags>] \
                   [-f key=value ...] [--markdown <path|->]
@@ -84,6 +85,7 @@ capacities validate --type <type> [--json]        # reads stdin, writes correcte
 capacities types                              # table: name | structureId
 capacities types <name>                       # field table for named type
 capacities types --name <name>               # bare structureId (shell-friendly)
+capacities tags                              # list all tags in the active space (cached 10 min)
 capacities open <objectId>                   # open in web app (prints URL if headless/CI)
 capacities open <objectId> --print           # always print URL, never open browser
 capacities clear-cache                       # delete the local cache for the active (or -s) space
@@ -106,7 +108,7 @@ cap list --tag <tagId> | fzf | cap open --print
 cap list --collection <collectionId> --json
 ```
 
-`get` and `open` accept one piped ID (or one ID-tab-title row) when no ID argument
+`get`, `links`, and `open` accept one piped ID (or one ID-tab-title row) when no ID argument
 is supplied. An explicit ID wins over stdin. `append` and `update` still require
 an ID argument: their pipes remain **content**, not object IDs (`--markdown -`,
 `--body -`, or `--props -`).
@@ -147,6 +149,14 @@ structureIds. Pass a type name as a positional argument to see the field
 definitions for that type — field names, types, and allowed values for
 label fields. The `--name` flag prints just the bare structureId, suitable
 for shell substitution into other commands.
+
+`tags` lists all tags in the active space (reusing the `RootTag` list cache).
+Use `--json` for `{ "results": [...] }` output or pass tag IDs to `cap list --tag <id>`.
+
+`links` lists both incoming backlinks (`GET /objects/backlinks`) and outgoing
+internal entity links (`GET /object` properties, embedded blocks, and inline
+mentions) for an object. Pass `--incoming` or `--outgoing` to fetch only one
+direction.
 
 `validate` reads frontmatter+body from stdin, checks it against the live
 type definition, and writes corrected markdown to stdout. Warnings (field

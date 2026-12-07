@@ -126,6 +126,7 @@ export async function runUpdate(
   }
 
   cacheBust(space.name, `object/${objectId}.json`)
+  cacheBust(space.name, `object-raw/${objectId}.json`)
 
   if (space.objectsDir) {
     try {

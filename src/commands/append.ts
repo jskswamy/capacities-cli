@@ -50,6 +50,7 @@ export async function runAppend(
   await (client.blocks as any).append({ id: objectId, markdown, position: { type: position } })
 
   cacheBust(space.name, `object/${objectId}.json`)
+  cacheBust(space.name, `object-raw/${objectId}.json`)
 
   printLine(`Appended content to ${objectId}`, opts)
 }

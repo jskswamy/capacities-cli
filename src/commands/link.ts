@@ -56,6 +56,7 @@ export async function runLink(
   } as any)
 
   cacheBust(space.name, `object/${objectId}.json`)
+  cacheBust(space.name, `object-raw/${objectId}.json`)
   logger.debug(`cache busted object/${objectId}.json after link`)
 
   if (space.objectsDir) {
