@@ -24,9 +24,9 @@
 import { Command } from 'commander'
 import { fetchWithCache, TTL } from '../cache.ts'
 import { createClient, fetchBacklinks } from '../client.ts'
-import { CapacitiesError, ExitCode, handleApiError } from '../errors.ts'
-import { parsePipedId, type ListRow } from '../list-format.ts'
-import { printJson, printTable, readStdin, type CommandOptions } from '../output.ts'
+import { handleApiError } from '../errors.ts'
+import { resolveObjectId, sanitizeText, type ListRow } from '../list-format.ts'
+import { printJson, printTable, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
 import { walkPages } from './list.ts'
 
@@ -57,11 +57,6 @@ type RawProperty = {
 export type RawObject = {
   properties?: Record<string, RawProperty>
   blocks?: Record<string, RawBlock[]>
-}
-
-function sanitizeText(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
 }
 
 type AddLink = (id: string | null | undefined, source: string, label?: string) => void
@@ -108,10 +103,11 @@ export function extractOutgoingLinks(obj: RawObject, selfId: string): OutgoingLi
 
   for (const [propKey, prop] of Object.entries(obj.properties ?? {})) {
     if (!prop) continue
+    const safePropKey = sanitizeText(propKey)
     if (prop.type === 'entity' && Array.isArray(prop.entity)) {
-      for (const target of prop.entity) add(target?.id, `property:${propKey}`)
+      for (const target of prop.entity) add(target?.id, `property:${safePropKey}`)
     } else if (prop.type === 'richText') {
-      collectTokenLinks(prop.richText?.value, `property:${propKey}`, add)
+      collectTokenLinks(prop.richText?.value, `property:${safePropKey}`, add)
     }
   }
 
@@ -120,14 +116,6 @@ export function extractOutgoingLinks(obj: RawObject, selfId: string): OutgoingLi
   }
 
   return Array.from(seen.values())
-}
-
-async function resolveObjectId(objectId: string | undefined): Promise<string> {
-  if (objectId !== undefined) return objectId
-  if (process.stdin.isTTY) {
-    throw new CapacitiesError(ExitCode.CONFIG, 'object id is missing')
-  }
-  return parsePipedId(await readStdin())
 }
 
 export async function runLinks(objectId: string | undefined, opts: LinksOptions): Promise<void> {

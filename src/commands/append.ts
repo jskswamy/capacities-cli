@@ -23,7 +23,7 @@
 // src/commands/append.ts
 import * as fs from 'fs'
 import { Command } from 'commander'
-import { cacheBust } from '../cache.ts'
+import { cacheBustObject } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { handleApiError, CapacitiesError, ExitCode } from '../errors.ts'
 import { printLine, readStdin, type CommandOptions } from '../output.ts'
@@ -49,8 +49,7 @@ export async function runAppend(
   const position = opts.position ?? 'end'
   await (client.blocks as any).append({ id: objectId, markdown, position: { type: position } })
 
-  cacheBust(space.name, `object/${objectId}.json`)
-  cacheBust(space.name, `object-raw/${objectId}.json`)
+  cacheBustObject(space.name, objectId)
 
   printLine(`Appended content to ${objectId}`, opts)
 }

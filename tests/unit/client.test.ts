@@ -142,35 +142,72 @@ describe('fetchBacklinks', () => {
     )
   })
 
-  it('refreshes OAuth token via client.space.get when within 60s of expiry', async () => {
+  it('does not refresh a valid OAuth token whose Unix-seconds expiresAt is >60s away', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(
         new Response(JSON.stringify({ results: [], nextCursor: null, hasMore: false }), { status: 200 })
       )
+    const futureSec = Math.floor(Date.now() / 1000) + 3600
+    const oauthSpace: ResolvedSpace = {
+      name: 'work',
+      authType: 'oauth',
+      accessToken: 'valid-token',
+      refreshToken: 'refresh-1',
+      expiresAt: futureSec,
+    }
+    const client = {
+      objects: {},
+      oauthTokens: { accessToken: 'valid-token', expiresAt: futureSec },
+      oauthManager: { isNearExpiry: vi.fn().mockReturnValue(false), refresh: vi.fn() },
+      space: { get: vi.fn() },
+    } as any
+
+    await fetchBacklinks(client, oauthSpace, { objectId: 'obj-1' })
+
+    expect(client.oauthManager.refresh).not.toHaveBeenCalled()
+    expect(client.space.get).not.toHaveBeenCalled()
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer valid-token' }),
+      })
+    )
+  })
+
+  it('refreshes OAuth token via oauthManager when near expiry', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ results: [], nextCursor: null, hasMore: false }), { status: 200 })
+      )
+    const nearSec = Math.floor(Date.now() / 1000) + 10
     const oauthSpace: ResolvedSpace = {
       name: 'work',
       authType: 'oauth',
       accessToken: 'stale-token',
       refreshToken: 'refresh-1',
-      expiresAt: new Date(Date.now() + 10_000).toISOString(),
+      expiresAt: nearSec,
     }
     const client = {
       objects: {},
-      oauthTokens: { accessToken: 'stale-token', expiresAt: oauthSpace.expiresAt },
-      space: {
-        get: vi.fn().mockImplementation(async () => {
+      oauthTokens: { accessToken: 'stale-token', expiresAt: nearSec },
+      oauthManager: {
+        isNearExpiry: vi.fn().mockReturnValue(true),
+        refresh: vi.fn().mockImplementation(async () => {
           client.oauthTokens = {
             accessToken: 'fresh-token',
-            expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+            expiresAt: Math.floor(Date.now() / 1000) + 3600,
           }
         }),
       },
+      space: { get: vi.fn() },
     } as any
 
     await fetchBacklinks(client, oauthSpace, { objectId: 'obj-1' })
 
-    expect(client.space.get).toHaveBeenCalledTimes(1)
+    expect(client.oauthManager.refresh).toHaveBeenCalledTimes(1)
+    expect(client.space.get).not.toHaveBeenCalled()
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
@@ -179,7 +216,7 @@ describe('fetchBacklinks', () => {
     )
   })
 
-  it('retries once on 401 for OAuth spaces after refreshing token', async () => {
+  it('retries once on 401 for OAuth spaces via oauthManager.refresh()', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(null, { status: 401, statusText: 'Unauthorized' }))
@@ -190,33 +227,45 @@ describe('fetchBacklinks', () => {
             nextCursor: null,
             hasMore: false,
           }),
-          {
-            status: 200,
-          }
+          { status: 200 }
         )
       )
+    const futureSec = Math.floor(Date.now() / 1000) + 3600
     const oauthSpace: ResolvedSpace = {
       name: 'work',
       authType: 'oauth',
       accessToken: 'expired-token',
       refreshToken: 'refresh-1',
-      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      expiresAt: futureSec,
     }
     const client = {
       objects: {},
-      oauthTokens: { accessToken: 'expired-token', expiresAt: oauthSpace.expiresAt },
-      space: {
-        get: vi.fn().mockImplementation(async () => {
-          client.oauthTokens = { accessToken: 'retried-token', expiresAt: oauthSpace.expiresAt }
+      oauthTokens: { accessToken: 'expired-token', expiresAt: futureSec },
+      oauthManager: {
+        isNearExpiry: vi.fn().mockReturnValue(false),
+        refresh: vi.fn().mockImplementation(async () => {
+          client.oauthTokens = { accessToken: 'retried-token', expiresAt: futureSec }
         }),
       },
+      space: { get: vi.fn() },
     } as any
 
     const page = await fetchBacklinks(client, oauthSpace, { objectId: 'obj-1' })
 
     expect(page.results).toHaveLength(1)
-    expect(client.space.get).toHaveBeenCalledTimes(1)
+    expect(client.oauthManager.refresh).toHaveBeenCalledTimes(1)
+    expect(client.space.get).not.toHaveBeenCalled()
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects path-traversal objectId before calling fetch', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const client = { objects: {}, space: { get: vi.fn() } } as any
+
+    await expect(fetchBacklinks(client, apiTokenSpace, { objectId: '../../etc/passwd' })).rejects.toThrow(
+      'invalid object id'
+    )
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('attaches numeric status and Retry-After on HTTP errors for handleApiError', async () => {

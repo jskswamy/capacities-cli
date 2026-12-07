@@ -22,22 +22,14 @@
 
 // src/commands/tags.ts
 import { Command } from 'commander'
-import { fetchWithCache, TTL } from '../cache.ts'
-import { createClient } from '../client.ts'
 import { handleApiError } from '../errors.ts'
 import { printJson, printTable, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
-import { walkPages } from './list.ts'
-import type { ListRow } from '../list-format.ts'
+import { fetchListRows } from './list.ts'
 
 export async function runTags(opts: CommandOptions): Promise<void> {
   const space = await resolveSpace(opts.space)
-  const rows = await fetchWithCache<ListRow[]>(space.name, 'list/type/RootTag.json', TTL.SEARCH, () => {
-    const client = createClient(space)
-    return walkPages((cursor) =>
-      client.objects.structure(cursor ? { structureId: 'RootTag', cursor } : { structureId: 'RootTag' })
-    )
-  })
+  const rows = await fetchListRows(space, 'type', 'RootTag')
   if (opts.json) {
     printJson({ results: rows }, opts)
     return

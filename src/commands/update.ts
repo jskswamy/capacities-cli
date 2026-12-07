@@ -23,7 +23,7 @@
 // src/commands/update.ts
 import * as fs from 'fs'
 import { Command } from 'commander'
-import { cacheBust, cacheGet, TTL } from '../cache.ts'
+import { cacheBustObject, cacheGet, TTL } from '../cache.ts'
 import { createClient, replaceBody } from '../client.ts'
 import { handleApiError, formatError, CapacitiesError, ExitCode } from '../errors.ts'
 import { parseFrontmatterLine } from '../frontmatter.ts'
@@ -99,7 +99,12 @@ export async function runUpdate(
 
   if (opts.body) {
     const markdown = opts.body === '-' ? await readStdin() : fs.readFileSync(opts.body, 'utf8')
-    await replaceBody(client, objectId, markdown)
+    try {
+      await replaceBody(client, objectId, markdown)
+    } catch (e) {
+      if (e instanceof CapacitiesError) cacheBustObject(space.name, objectId)
+      throw e
+    }
   } else if (opts.props) {
     const markdown = opts.props === '-' ? await readStdin() : fs.readFileSync(opts.props, 'utf8')
     const structureId = await resolveStructureId(space.name, client, objectId)
@@ -125,8 +130,7 @@ export async function runUpdate(
     } as any)
   }
 
-  cacheBust(space.name, `object/${objectId}.json`)
-  cacheBust(space.name, `object-raw/${objectId}.json`)
+  cacheBustObject(space.name, objectId)
 
   if (space.objectsDir) {
     try {

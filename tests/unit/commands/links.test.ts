@@ -177,6 +177,19 @@ describe('runLinks', () => {
     expect(stdout).toBe('(no results)\n')
   })
 
+  it('rejects path-traversal objectId from CLI or stdin before cache/API calls', async () => {
+    const get = vi.fn()
+    vi.mocked(createClient).mockReturnValue({ object: { get } } as any)
+
+    await expect(runLinks('../../etc/passwd', {})).rejects.toMatchObject({ code: ExitCode.CONFIG })
+    expect(fetchWithCache).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
+
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([Buffer.from('../secret\tTitle\n')]) as any)
+    await expect(runLinks(undefined, {})).rejects.toMatchObject({ code: ExitCode.CONFIG })
+    expect(fetchWithCache).not.toHaveBeenCalled()
+  })
+
   it('throws CONFIG error when objectId is omitted on a TTY', async () => {
     vi.spyOn(process, 'stdin', 'get').mockReturnValue({ isTTY: true } as any)
 

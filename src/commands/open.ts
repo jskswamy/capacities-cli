@@ -27,8 +27,8 @@ import { fetchWithCache, TTL } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { type ResolvedSpace } from '../config.ts'
 import { CapacitiesError, ExitCode, handleApiError } from '../errors.ts'
-import { parsePipedId } from '../list-format.ts'
-import { printLine, readStdin, type CommandOptions } from '../output.ts'
+import { resolveObjectId } from '../list-format.ts'
+import { printLine, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
 
 const WEB_BASE = 'https://app.capacities.io'
@@ -55,14 +55,6 @@ function launchUrl(url: string): void {
   } catch (e) {
     throw new CapacitiesError(ExitCode.UNEXPECTED, `Could not open browser: ${(e as Error).message}`)
   }
-}
-
-async function resolveObjectId(objectId: string | undefined): Promise<string> {
-  if (objectId !== undefined) return objectId
-  if (process.stdin.isTTY) {
-    throw new CapacitiesError(ExitCode.CONFIG, 'object id is missing')
-  }
-  return parsePipedId(await readStdin())
 }
 
 export async function runOpen(objectId: string | undefined, opts: CommandOptions & { print?: boolean }): Promise<void> {

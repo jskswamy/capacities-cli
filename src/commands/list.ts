@@ -45,7 +45,7 @@ export type ListClient = {
 type ListKind = 'type' | 'tag' | 'collection'
 type ListOpts = CommandOptions & { type?: string; tag?: string; collection?: string }
 
-// Enum values on ListObjectsByStructureParams.structureId (SDK 1.1.3). Not UUIDs.
+// Enum values on ListObjectsByStructureParams.structureId (SDK 1.2.0). Not UUIDs.
 const BUILTIN_STRUCTURE_IDS = new Set([
   'MediaAudio',
   'MediaFile',
@@ -66,6 +66,7 @@ const BUILTIN_STRUCTURE_IDS = new Set([
   'RootStructure',
   'RootTag',
   'RootTask',
+  'RootWhiteboard',
   'User',
   'UserPersonal',
   'UtilDate',
@@ -152,13 +153,17 @@ async function writeList(rows: ListRow[], opts: ListOpts): Promise<void> {
   process.stdout.write(row.id + '\n')
 }
 
+export async function fetchListRows(space: ResolvedSpace, kind: ListKind, id: string): Promise<ListRow[]> {
+  return fetchWithCache<ListRow[]>(space.name, `list/${kind}/${id}.json`, TTL.SEARCH, () =>
+    walkList(asListClient(space), kind, id)
+  )
+}
+
 export async function runList(opts: ListOpts): Promise<void> {
   const { kind, rawId } = requireSelector(opts)
   const space = await resolveSpace(opts.space)
   const id = kind === 'type' ? await resolveTypeId(space, rawId) : rawId
-  const rows = await fetchWithCache<ListRow[]>(space.name, `list/${kind}/${id}.json`, TTL.SEARCH, () =>
-    walkList(asListClient(space), kind, id)
-  )
+  const rows = await fetchListRows(space, kind, id)
   if (rows.length === 0) throw new CapacitiesError(ExitCode.NOT_FOUND, '(no results)')
   await writeList(rows, opts)
 }

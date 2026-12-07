@@ -24,15 +24,17 @@
 import { CapacitiesClient } from '@capacities/api'
 import { getSpaceFile } from './config.ts'
 import { CapacitiesError, ExitCode } from './errors.ts'
+import { assertSafeId, type ListRow } from './list-format.ts'
 import { encryptSecrets } from './secrets.ts'
 import type { ResolvedSpace } from './config.ts'
-import type { ListRow } from './list-format.ts'
 import type { OAuthTokens } from '@capacities/api'
 
 export type BacklinksPage = { results: ListRow[]; nextCursor: string | null; hasMore: boolean }
 
 const API_BASE_URL = 'https://api.capacities.io'
-const OAUTH_REFRESH_WINDOW_MS = 60_000
+const OAUTH_REFRESH_WINDOW_SEC = 60
+
+type InternalOAuthManager = { isNearExpiry(): boolean; refresh(): Promise<void> }
 
 async function resolveBearerToken(
   client: CapacitiesClient,
@@ -40,11 +42,16 @@ async function resolveBearerToken(
   forceRefresh = false
 ): Promise<string> {
   if (space.authType === 'api_token') return space.apiToken!
-  const expiresAt = client.oauthTokens?.expiresAt ?? space.expiresAt
-  const needsRefresh =
-    forceRefresh || !expiresAt || Date.now() >= new Date(expiresAt).getTime() - OAUTH_REFRESH_WINDOW_MS
-  if (needsRefresh) {
-    await client.space.get()
+  const mgr = (client as unknown as { oauthManager?: InternalOAuthManager }).oauthManager
+  if (mgr) {
+    if (forceRefresh || mgr.isNearExpiry()) await mgr.refresh()
+  } else {
+    const expiresAt = client.oauthTokens?.expiresAt ?? space.expiresAt
+    const nearExpiry =
+      typeof expiresAt === 'number' && Math.floor(Date.now() / 1000) >= expiresAt - OAUTH_REFRESH_WINDOW_SEC
+    if (forceRefresh || nearExpiry) {
+      await client.space.get()
+    }
   }
   return client.oauthTokens?.accessToken ?? space.accessToken!
 }
@@ -56,11 +63,8 @@ export async function fetchBacklinks(
   space: ResolvedSpace,
   params: { objectId: string; cursor?: string; pageSize?: number }
 ): Promise<BacklinksPage> {
-  const sdkBacklinks = (client.objects as unknown as { backlinks?: (p: typeof params) => Promise<BacklinksPage> })
-    .backlinks
-  if (typeof sdkBacklinks === 'function') {
-    return sdkBacklinks(params)
-  }
+  assertSafeId(params.objectId)
+  if (params.cursor) assertSafeId(params.cursor)
 
   const url = new URL('/objects/backlinks', API_BASE_URL)
   url.searchParams.set('id', params.objectId)
@@ -79,12 +83,14 @@ export async function fetchBacklinks(
   let token = await resolveBearerToken(client, space)
   let res = await doFetch(token)
   if (res.status === 401 && space.authType === 'oauth') {
+    await res.body?.cancel().catch(() => {})
     token = await resolveBearerToken(client, space, true)
     res = await doFetch(token)
   }
 
   if (!res.ok) {
     const retryAfter = res.headers.get('retry-after')
+    await res.body?.cancel().catch(() => {})
     const suffix = retryAfter ? ` Retry-After: ${retryAfter}` : ''
     const err = new Error(`${res.status} ${res.statusText}${suffix}`.trim()) as Error & { status?: number }
     err.status = res.status

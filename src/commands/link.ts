@@ -22,7 +22,7 @@
 
 // src/commands/link.ts
 import { Command } from 'commander'
-import { cacheBust } from '../cache.ts'
+import { cacheBustObject } from '../cache.ts'
 import { createClient } from '../client.ts'
 import { handleApiError, formatError, CapacitiesError, ExitCode } from '../errors.ts'
 import { logger } from '../logger.ts'
@@ -55,9 +55,8 @@ export async function runLink(
     properties: { [def.id]: buildPropertyPayload(def, targetIds) },
   } as any)
 
-  cacheBust(space.name, `object/${objectId}.json`)
-  cacheBust(space.name, `object-raw/${objectId}.json`)
-  logger.debug(`cache busted object/${objectId}.json after link`)
+  cacheBustObject(space.name, objectId)
+  logger.debug(`cache busted object/${objectId}.json and object-raw/${objectId}.json after link`)
 
   if (space.objectsDir) {
     try {

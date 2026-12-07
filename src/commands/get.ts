@@ -24,18 +24,10 @@
 import { Command } from 'commander'
 import { fetchWithCache, TTL } from '../cache.ts'
 import { createClient } from '../client.ts'
-import { CapacitiesError, ExitCode, handleApiError } from '../errors.ts'
-import { parsePipedId } from '../list-format.ts'
-import { printLine, printJson, readStdin, type CommandOptions } from '../output.ts'
+import { handleApiError } from '../errors.ts'
+import { resolveObjectId } from '../list-format.ts'
+import { printLine, printJson, type CommandOptions } from '../output.ts'
 import { resolveSpace } from './_space.ts'
-
-async function resolveObjectId(objectId: string | undefined): Promise<string> {
-  if (objectId !== undefined) return objectId
-  if (process.stdin.isTTY) {
-    throw new CapacitiesError(ExitCode.CONFIG, 'object id is missing')
-  }
-  return parsePipedId(await readStdin())
-}
 
 export async function runGet(objectId: string | undefined, opts: CommandOptions): Promise<void> {
   const id = await resolveObjectId(objectId)

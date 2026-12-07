@@ -25,6 +25,7 @@ import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 import { getCacheDir } from './config.ts'
+import { CapacitiesError, ExitCode } from './errors.ts'
 import { logger } from './logger.ts'
 
 export const TTL = {
@@ -36,9 +37,12 @@ export const TTL = {
 type CacheEntry<T> = { fetchedAt: string; data: T }
 
 function cacheFile(spaceName: string, key: string): string {
-  // spaceName/key come from this process's own CLI args and config, not a remote
-  // or API-supplied source — no trust boundary is crossed here.
-  return path.join(getCacheDir(spaceName), key) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  const base = path.resolve(getCacheDir(spaceName)) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  const resolved = path.resolve(base, key) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  if (!resolved.startsWith(base + path.sep)) {
+    throw new CapacitiesError(ExitCode.CONFIG, `invalid cache key "${key}"`)
+  }
+  return resolved
 }
 
 export function cacheGet<T>(spaceName: string, key: string, ttlMs: number): T | null {
@@ -58,14 +62,19 @@ export function cacheGet<T>(spaceName: string, key: string, ttlMs: number): T | 
 
 export function cacheSet<T>(spaceName: string, key: string, data: T): void {
   const file = cacheFile(spaceName, key)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), data }))
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  fs.writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), data }), { mode: 0o600 })
 }
 
 export function cacheBust(spaceName: string, key: string): void {
   const file = cacheFile(spaceName, key)
   if (fs.existsSync(file)) fs.unlinkSync(file)
   logger.debug(`cache busted ${key}`)
+}
+
+export function cacheBustObject(spaceName: string, objectId: string): void {
+  cacheBust(spaceName, `object/${objectId}.json`)
+  cacheBust(spaceName, `object-raw/${objectId}.json`)
 }
 
 export function cacheDeleteSpace(spaceName: string): void {

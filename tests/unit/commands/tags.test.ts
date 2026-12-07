@@ -100,6 +100,20 @@ describe('runTags', () => {
     expect(stdout).toBe('(no results)\n')
   })
 
+  it('sanitizes terminal control characters in tag table output', async () => {
+    const structure = vi.fn().mockResolvedValue({
+      results: [{ id: 'tag-\x1b[31m1', structureId: 'RootTag', title: 'ai\x1b]52;c;evil\x07' }],
+      nextCursor: null,
+      hasMore: false,
+    })
+    vi.mocked(createClient).mockReturnValue({ objects: { structure } } as any)
+
+    await runTags({})
+
+    expect(stdout).not.toContain('\x1b')
+    expect(stdout).not.toContain('\x07')
+  })
+
   it('suppresses output when --quiet is set', async () => {
     const structure = vi.fn().mockResolvedValue({
       results: [{ id: 'tag-1', structureId: 'RootTag', title: 'ai' }],

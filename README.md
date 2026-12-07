@@ -21,7 +21,7 @@ This is not a replacement for the Capacities MCP server. MCP is ideal for AI-ass
 npm install -g capacities-cli
 ```
 
-Requires Node >= 20.
+Requires Node >= 22.12.
 
 ## Setup
 
@@ -31,7 +31,7 @@ age encrypts your API tokens at rest. The private key lives only on your machine
 
 ```bash
 capacities auth keygen
-# Writes ~/.age/key.txt  — never commit this file
+# Writes ~/.config/age/capacities.txt  — never commit this file
 # Prints the public recipient key (used internally for encryption)
 ```
 
@@ -64,7 +64,7 @@ capacities auth edit <name>      # rotate or change credentials for a space
 capacities auth use <name>       # set the default active space
 capacities auth list             # list configured spaces (* = active)
 capacities auth remove <name>    # remove a space, its secrets, and its cache
-capacities auth keygen           # generate age keypair → ~/.age/key.txt
+capacities auth keygen           # generate age keypair → ~/.config/age/capacities.txt
 
 # Content
 capacities search <query> [--type <type>]         # search objects (cached 10 min)
@@ -72,7 +72,7 @@ capacities list --type <type>                     # list objects of a type (cach
 capacities list --tag <id>                        # list objects with a tag (cached 10 min)
 capacities list --collection <id>                 # list objects in a collection (cached 10 min)
 capacities get <objectId>                         # get object as markdown (cached 1h)
-capacities links [objectId] [--incoming|--outgoing]  # list incoming backlinks and outgoing links
+capacities links [objectId] [--incoming|--outgoing]  # list incoming backlinks (cached 10 min) and outgoing links (cached 1h)
 capacities link <objectId> <propertyKey> <targetId...>  # set entity field (one call, N targets)
 capacities create --type <type> --title <title> [--desc <desc>] [--tags <tags>] \
                   [-f key=value ...] [--markdown <path|->]
@@ -153,10 +153,12 @@ for shell substitution into other commands.
 `tags` lists all tags in the active space (reusing the `RootTag` list cache).
 Use `--json` for `{ "results": [...] }` output or pass tag IDs to `cap list --tag <id>`.
 
-`links` lists both incoming backlinks (`GET /objects/backlinks`) and outgoing
-internal entity links (`GET /object` properties, embedded blocks, and inline
-mentions) for an object. Pass `--incoming` or `--outgoing` to fetch only one
-direction.
+`links` lists both incoming backlinks (`GET /objects/backlinks`, cached 10 min, not
+write-busted) and outgoing internal entity links (`GET /object` properties, embedded
+blocks, and inline mentions, cached 1h and busted on `link`/`update`/`append`). Pass
+`--incoming` or `--outgoing` to fetch only one direction. With `--json`, it outputs
+`{ "objectId": "...", "incoming"?: [...], "outgoing"?: [{ "id", "source", "label"? }] }`
+(omitting the unselected direction; `source` is `property:<key>`, `block`, or `inline`).
 
 `validate` reads frontmatter+body from stdin, checks it against the live
 type definition, and writes corrected markdown to stdout. Warnings (field
@@ -183,26 +185,29 @@ echo "$frontmatter" | capacities validate --type Blip \
 
 Every read is cached locally to avoid redundant API calls:
 
-| Command                   | Cache TTL  | Cache key          |
-| ------------------------- | ---------- | ------------------ |
-| `search`                  | 10 minutes | query + type       |
-| `list`                    | 10 minutes | selector kind + ID |
-| `get`                     | 1 hour     | object ID          |
-| structure list (internal) | 24 hours   | per space          |
+| Command                   | Cache TTL  | Cache key                        |
+| ------------------------- | ---------- | -------------------------------- |
+| `search`                  | 10 minutes | query + type                     |
+| `list`                    | 10 minutes | selector kind + ID               |
+| `tags`                    | 10 minutes | `RootTag` list (`list/type/...`) |
+| `links` (incoming)        | 10 minutes | object ID (not write-busted)     |
+| `links` (outgoing raw)    | 1 hour     | object ID (write-busted)         |
+| `get`                     | 1 hour     | object ID (write-busted)         |
+| structure list (internal) | 24 hours   | per space                        |
 
-Cache is stored under `~/.cache/capacities/<space>/`. After mutations (`link`, `create`, `update`, `append`) the affected object's cache entry is busted automatically. The structure list (object types and their properties) is **not** — it only expires on its own after 24h, so a type or property renamed in the Capacities app (e.g. `Research` → `Evergreen Note`) stays stale locally until then.
+Cache is stored under `~/.cache/capacities/<space>/`. After mutations (`link`, `create`, `update`, `append`) the affected object's markdown and raw-object cache entries are busted automatically (list, tag, and incoming backlink caches expire after 10 min). The structure list (object types and their properties) is **not** — it only expires on its own after 24h, so a type or property renamed in the Capacities app (e.g. `Research` → `Evergreen Note`) stays stale locally until then.
 
 To clear the cache immediately — after a rename, or any time you suspect stale data: `capacities clear-cache` (add `-s <name>` for a space other than the active one).
 
 ## Write-Through Mirror
 
-After every mutation the CLI fetches the updated object and writes it locally:
+After `create`, `update`, and `link` mutations the CLI fetches the updated object and writes it locally (`append` does not update the mirror):
 
 ```
 ~/.local/share/capacities/<space>/objects/<type>/<title>.md
 ```
 
-The format matches Capacities' markdown export, so the directory works as a plain-text mirror of your mutated objects. Point `CAPACITIES_OBJECTS_DIR` at a git-tracked folder to keep a version-controlled log of changes.
+The format matches Capacities' markdown export, so the directory works as a plain-text mirror of your mutated objects. Configure `objects_dir` per space in `config.toml` (or set `CAPACITIES_OBJECTS_DIR` as the default prompt during `capacities auth add`) to point at a git-tracked folder.
 
 ## Multiple Spaces
 
@@ -227,7 +232,7 @@ CAPACITIES_TOKEN=cap-api-... capacities search "release"
 For CI with age available, inject the private key inline:
 
 ```bash
-CAPACITIES_AGE_KEY="$(cat ~/.age/key.txt)" capacities get <objectId>
+CAPACITIES_AGE_KEY="$(cat ~/.config/age/capacities.txt)" capacities get <objectId>
 ```
 
 ## Configuration
@@ -245,17 +250,17 @@ No secrets in `config.toml` — safe to commit to a dotfiles repo.
 
 ## Environment Variables
 
-| Variable                  | Purpose                                              |
-| ------------------------- | ---------------------------------------------------- |
-| `CAPACITIES_CONFIG`       | override config file path                            |
-| `CAPACITIES_SPACE`        | override active space                                |
-| `CAPACITIES_TOKEN`        | plaintext API token (for CI without age)             |
-| `CAPACITIES_AGE_KEY_FILE` | path to age private key (default: `~/.age/key.txt`)  |
-| `CAPACITIES_AGE_KEY`      | inline age private key (for CI secrets injection)    |
-| `CAPACITIES_OBJECTS_DIR`  | override write-through mirror directory              |
-| `CAPACITIES_CACHE_DIR`    | override cache root                                  |
-| `CAPACITIES_LOG_LEVEL`    | `debug\|info\|warn\|error\|silent` (default: `warn`) |
-| `NO_COLOR`                | disable ANSI colours                                 |
+| Variable                  | Purpose                                                           |
+| ------------------------- | ----------------------------------------------------------------- |
+| `CAPACITIES_CONFIG`       | override config file path                                         |
+| `CAPACITIES_SPACE`        | override active space                                             |
+| `CAPACITIES_TOKEN`        | plaintext API token (for CI without age)                          |
+| `CAPACITIES_AGE_KEY_FILE` | path to age private key (default: `~/.config/age/capacities.txt`) |
+| `CAPACITIES_AGE_KEY`      | inline age private key (for CI secrets injection)                 |
+| `CAPACITIES_OBJECTS_DIR`  | default mirror directory prompt for `auth add`                    |
+| `CAPACITIES_CACHE_DIR`    | override cache root                                               |
+| `CAPACITIES_LOG_LEVEL`    | `debug\|info\|warn\|error\|silent` (default: `warn`)              |
+| `NO_COLOR`                | disable ANSI colours                                              |
 
 ## Exit Codes
 
@@ -281,7 +286,7 @@ npm run coverage                # coverage report
 ### Testing approach
 
 - **Unit** (`vitest` + `vi.mock`): command logic, cache TTL expiry, error code mapping
-- **Integration** (`msw` v2 + `openapi-backend`): full command → SDK → HTTP, requests validated against the committed `openapi.json` spec
+- **Integration** (`msw` v3 + `openapi-backend`): full command → SDK → HTTP, requests validated against the committed `openapi.json` spec
 
 ```bash
 npx vitest run tests/integration
@@ -312,4 +317,4 @@ auto-generated notes. npm publishing isn't wired up yet.
 | Config        | TOML via `smol-toml`                        |
 | Secrets       | `age-encryption` (FiloSottile's JS port)    |
 | Build         | `tsup`                                      |
-| Tests         | `vitest`, `msw` v2, `openapi-backend`       |
+| Tests         | `vitest`, `msw` v3, `openapi-backend`       |
